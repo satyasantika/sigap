@@ -12,18 +12,41 @@
 
     {{-- Langkah 1: tempel --}}
     @if ($langkah === 1)
-        <div class="space-y-3">
+        {{-- `kosong` dihitung di peramban: wire:model tertunda baru sampai ke server
+             saat ada permintaan, jadi :disabled dari server membuat tombol tak pernah hidup. --}}
+        <div class="space-y-3" x-data="{ kosong: @js(blank($tempelan)) }">
             @php $medan = $this->medan(); @endphp
             <p class="text-sm text-gray-600 dark:text-gray-400">
                 Salin dari Excel atau Google Sheets, lalu tempel di sini. Pemisah tab, titik koma,
                 dan koma dikenali otomatis. Maksimal {{ \App\Support\Impor\PenguraiTempelan::BATAS_BARIS }} baris.
             </p>
 
-            <div class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-white/10" x-data="{ tersalin: false }">
+            <div class="space-y-2 rounded-lg border border-gray-200 p-3 dark:border-white/10" x-data="{
+                    tersalin: false,
+                    teks: @js($this->templat()),
+                    async salin() {
+                        // navigator.clipboard tidak ada di konteks tak aman (http) dan
+                        // memanggilnya langsung memunculkan galat Alpine.
+                        try {
+                            if (navigator.clipboard?.writeText) {
+                                await navigator.clipboard.writeText(this.teks)
+                            } else {
+                                const t = document.createElement('textarea')
+                                t.value = this.teks
+                                document.body.appendChild(t)
+                                t.select()
+                                document.execCommand('copy')
+                                t.remove()
+                            }
+                            this.tersalin = true
+                            setTimeout(() => this.tersalin = false, 2000)
+                        } catch (e) {}
+                    },
+                }">
                 <div class="flex items-center justify-between gap-2">
                     <p class="text-sm font-medium">Kolom yang diharapkan — {{ $this->profil()->nama() }}</p>
                     <x-filament::button size="xs" color="gray"
-                        x-on:click="navigator.clipboard.writeText(@js($this->templat())).then(() => { tersalin = true; setTimeout(() => tersalin = false, 2000) })">
+                        x-on:click="salin()">
                         <span x-show="! tersalin">Salin baris judul</span>
                         <span x-show="tersalin" x-cloak>Tersalin</span>
                     </x-filament::button>
@@ -54,14 +77,14 @@
                 </p>
             </div>
 
-            <textarea wire:model="tempelan" rows="12"
+            <textarea wire:model="tempelan" rows="12" x-on:input="kosong = $event.target.value.trim() === ''"
                 class="w-full rounded-lg border-gray-300 font-mono text-xs dark:border-white/10 dark:bg-white/5"
                 placeholder="{{ $this->templat() }}"></textarea>
             <label class="flex items-center gap-2 text-sm">
                 <input type="checkbox" wire:model="barisPertamaKepala" class="rounded">
                 Baris pertama adalah judul kolom
             </label>
-            <x-filament::button wire:click="uraikan" :disabled="blank($tempelan)">Lanjut: petakan kolom</x-filament::button>
+            <x-filament::button wire:click="uraikan" x-bind:disabled="kosong">Lanjut: petakan kolom</x-filament::button>
         </div>
     @endif
 

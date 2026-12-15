@@ -14,6 +14,7 @@ use App\Support\Impor\PenguraiTempelan;
 use App\Support\Impor\PratinjauImpor;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use RuntimeException;
@@ -98,6 +99,54 @@ class ImporTempelTest extends TestCase
 
         $this->assertSame('SK, Dekan', $hasil['baris'][0][0]);
         $this->assertSame("Halaman 2\nbaris kedua", $hasil['baris'][0][1]);
+    }
+
+    #[Test]
+    public function kolom_profil_batch_muat_judul_lembar_yang_panjang(): void
+    {
+        $lebar = DB::selectOne(
+            'SELECT CHARACTER_MAXIMUM_LENGTH AS n FROM information_schema.COLUMNS '
+            .'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+            ['impor_batch', 'profil'],
+        )->n;
+
+        // Judul lembar DKPS seperti "Tabel 1.x ..." jauh melebihi 50 karakter.
+        $this->assertGreaterThanOrEqual(255, (int) $lebar);
+    }
+
+    #[Test]
+    public function judul_diawali_kutip_tak_berpasangan_tidak_menelan_baris_berikutnya(): void
+    {
+        $tempelan = "\"Merdeka Belajar\" dalam PPG\t2024\nJudul biasa\t2023\n\"Satu lagi\t2022";
+
+        $hasil = PenguraiTempelan::urai($tempelan, barisPertamaKepala: false);
+
+        $this->assertCount(3, $hasil['baris']);
+        $this->assertSame('"Merdeka Belajar" dalam PPG', $hasil['baris'][0][0]);
+        $this->assertSame('"Satu lagi', $hasil['baris'][2][0]);
+    }
+
+    #[Test]
+    public function sel_berkutip_utuh_dengan_kutip_ganda_di_dalamnya_tetap_terbaca(): void
+    {
+        $hasil = PenguraiTempelan::urai("\"\"\"Merdeka\"\" Belajar\"\t2024", barisPertamaKepala: false);
+
+        $this->assertSame('"Merdeka" Belajar', $hasil['baris'][0][0]);
+        $this->assertSame('2024', $hasil['baris'][0][1]);
+    }
+
+    #[Test]
+    public function tempelan_besar_terurai_dalam_waktu_wajar(): void
+    {
+        $tempelan = collect(range(1, 900))
+            ->map(fn ($i) => "Pendidikan Matematika dan Ilmu Pengetahuan Alam angkatan {$i} — é ü\t{$i}")
+            ->join("\n");
+
+        $mulai = microtime(true);
+        $hasil = PenguraiTempelan::urai($tempelan, barisPertamaKepala: false);
+
+        $this->assertCount(900, $hasil['baris']);
+        $this->assertLessThan(2.0, microtime(true) - $mulai);
     }
 
     #[Test]
