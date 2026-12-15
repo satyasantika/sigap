@@ -131,7 +131,7 @@ class ImporTempel extends Component
     {
         return match (true) {
             $nilai === null, $nilai === '' => '—',
-            is_bool($nilai) => $nilai ? 'ya' : 'tidak',
+            is_bool($nilai) => $nilai ? 'V' : '—',
             is_scalar($nilai) => (string) $nilai,
             default => (string) json_encode($nilai),
         };

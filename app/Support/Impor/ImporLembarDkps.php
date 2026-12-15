@@ -89,7 +89,7 @@ class ImporLembarDkps implements ProfilImpor
             TipeKolom::Desimal => '3,5',
             TipeKolom::Tanggal => now()->subYear()->format('d/m/Y'),
             TipeKolom::Tahun => (string) now()->subYear()->year,
-            TipeKolom::Centang => 'ya',
+            TipeKolom::Centang => 'V',
             TipeKolom::Tautan => 'https://contoh.ac.id/dokumen',
             default => '',
         };
