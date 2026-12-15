@@ -81,33 +81,51 @@ class PenguraiTempelan
         $sel = [];
         $buffer = '';
         $dalamKutip = false;
-        $panjang = mb_strlen($teks);
+        // Dipecah sekali; mb_substr($teks, $i, 1) di dalam loop bersifat
+        // kuadratik pada UTF-8 dan membuat tempelan besar terasa macet.
+        $huruf = preg_split('//u', $teks, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $panjang = count($huruf);
 
         for ($i = 0; $i < $panjang; $i++) {
-            $huruf = mb_substr($teks, $i, 1);
+            $h = $huruf[$i];
 
-            if ($huruf === '"') {
-                // Dua kutip berturut-turut di dalam kutip berarti satu kutip harfiah.
-                if ($dalamKutip && mb_substr($teks, $i + 1, 1) === '"') {
-                    $buffer .= '"';
-                    $i++;
+            if ($h === '"') {
+                if ($dalamKutip) {
+                    // Di dalam sel bertanda kutip: "" berarti satu kutip harfiah,
+                    // kutip tunggal menutup sel (sahnya sudah dipastikan saat membuka).
+                    if (($huruf[$i + 1] ?? null) === '"') {
+                        $buffer .= '"';
+                        $i++;
+                    } else {
+                        $dalamKutip = false;
+                    }
 
                     continue;
                 }
 
-                $dalamKutip = ! $dalamKutip;
+                // Kutip hanya membuka sel bila berada di awal sel DAN ada kutip
+                // penutup yang sah. Judul seperti "Pendidikan" dan ... yang kutipnya
+                // tak berpasangan harus jadi teks biasa, bukan menelan baris berikutnya.
+                if (trim($buffer) === '' && self::adaPenutupSah($huruf, $i, $pemisah)) {
+                    $dalamKutip = true;
+                    $buffer = '';
+
+                    continue;
+                }
+
+                $buffer .= '"';
 
                 continue;
             }
 
-            if (! $dalamKutip && $huruf === $pemisah) {
+            if (! $dalamKutip && $h === $pemisah) {
                 $sel[] = trim($buffer);
                 $buffer = '';
 
                 continue;
             }
 
-            if (! $dalamKutip && $huruf === "\n") {
+            if (! $dalamKutip && $h === "\n") {
                 $sel[] = trim($buffer);
                 $baris[] = $sel;
                 $sel = [];
@@ -116,7 +134,7 @@ class PenguraiTempelan
                 continue;
             }
 
-            $buffer .= $huruf;
+            $buffer .= $h;
         }
 
         if ($buffer !== '' || $sel !== []) {
@@ -128,6 +146,37 @@ class PenguraiTempelan
             $baris,
             fn (array $b) => collect($b)->filter(fn ($s) => $s !== '')->isNotEmpty(),
         ));
+    }
+
+    /**
+     * Apakah kutip pada posisi $awal membuka sel bertanda kutip yang utuh:
+     * ada kutip tunggal berikutnya yang disusul pemisah, baris baru, atau
+     * akhir teks. Kutip tunggal yang disusul huruf lain berarti kutip itu
+     * bagian dari isi, jadi kutip pembukanya pun bukan pembuka.
+     *
+     * @param  array<int, string>  $huruf
+     */
+    private static function adaPenutupSah(array $huruf, int $awal, string $pemisah): bool
+    {
+        $panjang = count($huruf);
+
+        for ($j = $awal + 1; $j < $panjang; $j++) {
+            if ($huruf[$j] !== '"') {
+                continue;
+            }
+
+            if (($huruf[$j + 1] ?? null) === '"') {
+                $j++;
+
+                continue;
+            }
+
+            $berikut = $huruf[$j + 1] ?? null;
+
+            return $berikut === null || $berikut === $pemisah || $berikut === "\n";
+        }
+
+        return false;
     }
 
     /**

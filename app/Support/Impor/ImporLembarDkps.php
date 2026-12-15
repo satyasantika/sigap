@@ -258,18 +258,27 @@ class ImporLembarDkps implements ProfilImpor
         return $kunci !== [] && collect($kunci)->every(fn (string $k) => filled($normal[$k] ?? null));
     }
 
+    // Tiga pembaca di bawah dipanggil berkali-kali untuk SETIAP baris
+    // (normalkan, validasi, cariYangAda); tanpa memo, tempelan seratus baris
+    // lebih menjadi ribuan kueri dan pratinjaunya macet.
+    private ?SkemaLembar $skemaMemo = null;
+
+    private ?DkpsButir $butirMemo = null;
+
+    private ?Periode $periodeMemo = null;
+
     private function skema(): SkemaLembar
     {
-        return $this->butir()->skema($this->kodeLembar);
+        return $this->skemaMemo ??= $this->butir()->skema($this->kodeLembar);
     }
 
     private function butir(): DkpsButir
     {
-        return DkpsButir::dariKode($this->kodeTabel);
+        return $this->butirMemo ??= DkpsButir::dariKode($this->kodeTabel);
     }
 
     private function periode(): Periode
     {
-        return Periode::findOrFail($this->periodeId);
+        return $this->periodeMemo ??= Periode::findOrFail($this->periodeId);
     }
 }
